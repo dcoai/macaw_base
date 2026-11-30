@@ -1,0 +1,162 @@
+# CI for macaw_base: the hard gate that keeps main green. Every push and
+# merge request runs the checks the work-item skills require locally, plus
+# American spelling. Group runner tagged DCOTek, pinned hexpm image so a
+# toolchain bump is a deliberate commit.
+
+variables:
+  ELIXIR_IMAGE: hexpm/elixir:1.20.4-erlang-29.0.5-debian-bookworm-20260824-slim
+
+default:
+  tags:
+    - DCOTek
+  interruptible: true
+
+stages:
+  - check
+  - test
+
+.elixir:
+  image: $ELIXIR_IMAGE
+  variables:
+    MIX_ENV: test
+  before_script:
+    - mix local.hex --force
+    - mix local.rebar --force
+    # Compiled dependencies come from the group's depdep store (scripts/depdep.exs,
+    # spec/00 §4.1 of macaw_compose). A store that can't be reached falls back to a
+    # bare deps.get; with --mix-get, deps.get's own failure is this line's failure.
+    - elixir scripts/depdep.exs --pull --mix-get --compile-deps || mix deps.get
+
+format:
+  extends: .elixir
+  stage: check
+  script:
+    - mix format --check-formatted
+
+compile:
+  extends: .elixir
+  stage: check
+  script:
+    - mix compile --force --warnings-as-errors
+    # Push what the store lacked, only after a green build.
+    - elixir scripts/depdep.exs --push || echo "depdep bootstrap failed - nothing pushed"
+
+# The docs build with no warning (the family's docs job, macaw_layers#49): a reference ExDoc can't
+# resolve, a callback named without `c:`, or a hidden module fails the job. In dev, where
+# ex_doc is a dependency, as Hex builds the docs at publish.
+docs:
+  extends: .elixir
+  stage: check
+  variables:
+    MIX_ENV: dev
+  script:
+    - mix docs --warnings-as-errors
+
+spelling:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/spelling.exs
+
+# Every spec link resolves (ci/spec_links.exs): links into another Macaw
+# repository's spec are checked by shape here, where no sibling checkout exists.
+# No locked package has a security advisory or is retired, outside the reasoned
+# allowlist ci/advisories_allowlist.exs (ci/advisories.exs, the family's copy,
+# dco-tek/macaw/macaw#214). It needs the dependencies fetched.
+audit:
+  extends: .elixir
+  stage: check
+  script:
+    - elixir ci/advisories.exs
+
+# The rules for tests and state (ci/rules.exs, the family's copy, dco-tek/macaw/macaw#280):
+# no clock timing code, sleep or atom count in test code, and no application environment
+# read in lib/, outside ci/rules_allowlist.exs, each entry counted. The self-test first.
+rules:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/rules.exs --self-test
+    - elixir ci/rules.exs
+
+spec-links:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/spec_links.exs --self-test
+    - elixir ci/spec_links.exs
+
+# Errors are values (spec/00 §3): no raise, throw or exit in lib/ outside the
+# reasoned allowlist ci/raises_allowlist.exs (ci/raises.exs, the family's copy,
+# dco-tek/macaw/macaw#243).
+raises:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/raises.exs
+
+# The family's vendored CI scripts are the copies they were vendored as (ci/vendored.exs
+# against ci/vendored_manifest.exs, spec/00 §2): a copy edited here, or missing,
+# fails. CI can't reach the family's reference; `mix hex.publish` checks against it.
+vendored:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/vendored.exs
+
+# No bare function_exported?/3 in lib/ (ci/callbacks.exs, spec/01 §6): it skips an
+# optional callback of a module not loaded yet.
+callbacks:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/callbacks.exs
+
+test:
+  extends: .elixir
+  stage: test
+  variables:
+    # The run's flips (a test that passed and now fails, or the reverse), kept as an
+    # artifact even when the job fails, for `mix surfex.failures --ingest`
+    # (dco-tek/macaw/macaw#363).
+    SURFEX_TRANSITIONS_OUT: _build/surfex/transitions.out
+  script:
+    - mix test
+    # Spec, tests and code aligned (spec/00 §2): the status reads this
+    # job's test run as evidence, so it runs right after it, in the same job.
+    - mix surfex.status
+  artifacts:
+    when: always
+    expire_in: 90 days
+    paths:
+      - _build/surfex/transitions.out
+
+# A flake shows itself (ci/stress.exs, the family's copy, dco-tek/macaw/macaw#280): the
+# weekly schedule whose variable STRESS is true runs the suite 18 times, six at once, each
+# with its own seed, and a failed run names the seed that reproduces it. It is the `test`
+# job, with its services and variables, run only on that schedule.
+# The stress script's self-test on every branch pipeline, on the stress job's image, so a
+# script that can't run there fails the MR, not the weekly schedule (dco-tek/macaw/macaw_data#420).
+stress-self-test:
+  extends: test
+  script:
+    - elixir ci/stress.exs --self-test
+
+# It starts at once, apart from the check stage (dco-tek/macaw/macaw#473): on 2026-11-23 a
+# new advisory failed `audit`, and GitLab skipped the whole test stage, stress with it.
+stress:
+  extends: test
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $STRESS == "true"
+  script:
+    - elixir ci/stress.exs --self-test
+    - elixir ci/stress.exs
+  # Every run's flips (a test that passed and now fails, or the reverse): each run sets its
+  # own SURFEX_TRANSITIONS_OUT, and the script combines them into one file, kept even when
+  # the job fails, for `mix surfex.failures --ingest` (dco-tek/macaw/macaw#390).
+  artifacts:
+    when: always
+    expire_in: 90 days
+    paths:
+      - _build/surfex/stress-transitions.out
