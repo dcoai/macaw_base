@@ -19,7 +19,13 @@ What every Macaw package shares, with no dependency of its own ([spec/00](https:
 
 ## Installation
 
-Not yet published. Within the family it is taken by git until the family's coordinated release.
+No runtime dependencies. From Hex:
+
+```elixir
+{:macaw_base, "~> 0.1.0"}
+```
+
+Part of [Macaw](https://github.com/dcoai/macaw).
 
 ## License
 
