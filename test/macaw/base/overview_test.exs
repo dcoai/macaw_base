@@ -20,29 +20,12 @@ defmodule Macaw.Base.OverviewTest do
   defp dep({name, requirement}), do: {name, requirement, []}
   defp dep({name, requirement, opts}) when is_list(opts), do: {name, requirement, opts}
 
-  # Terms that are data and terms that aren't, nested: what a caller may hand the digest.
-  defp anything do
-    leaf =
-      one_of([
-        term(),
-        constant(self()),
-        constant(make_ref()),
-        constant(fn -> :ok end),
-        constant([1 | 2])
-      ])
-
-    tree(leaf, fn inner ->
-      one_of([
-        list_of(inner, max_length: 3),
-        map(list_of(inner, max_length: 3), &List.to_tuple/1),
-        map_of(inner, inner, max_length: 3)
-      ])
-    end)
-  end
-
   @tag verifies: "base-errors-values"
   property "the digest answers a value for any term, and every fault it gives is worded" do
-    check all(t <- anything()) do
+    # Terms that are data and terms that aren't, improper lists among them (#5).
+    check all(t <- Macaw.Base.Test.Terms.anything()) do
+      assert is_binary(Fault.sentence(t))
+
       case Encoding.digest(t) do
         {:ok, digest} ->
           assert digest =~ ~r/\A[0-9a-f]{64}\z/

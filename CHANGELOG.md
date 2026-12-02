@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.1 (2026-12-02)
+
+- **Fixed:** `Macaw.Base.Fault.sentence/2` raised `FunctionClauseError` on an improper list whose items look like faults (`[{[], false} | false]`), and `format/2` and `format_path/2` raised on a path that is no proper list (`[:a | :b]`) (#6, #5). An improper list is now a bare reason, and such a path is shown as its term, so nothing raises on input, as spec/00 §3 says. Found by macaw_format's property over any term; base's own properties now generate improper lists too (`Macaw.Base.Test.Terms`).
+
 ## v0.1.0 (2026-12-02)
 
 **The first release: what every Macaw package shares, in one package with no dependency of its own** (dco-tek/macaw/macaw#478). The modules come from macaw_layers and macaw_data under new names; macaw#478's Renames table lists each.

@@ -22,7 +22,7 @@ What every Macaw package shares, with no dependency of its own ([spec/00](https:
 No runtime dependencies. From Hex:
 
 ```elixir
-{:macaw_base, "~> 0.1.0"}
+{:macaw_base, "~> 0.1.1"}
 ```
 
 Part of [Macaw](https://github.com/dcoai/macaw).

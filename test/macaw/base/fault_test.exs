@@ -3,6 +3,7 @@ defmodule Macaw.Base.FaultTest do
   use ExUnitProperties
 
   alias Macaw.Base.Fault
+  alias Macaw.Base.Test.Terms
 
   doctest Fault
 
@@ -64,7 +65,7 @@ defmodule Macaw.Base.FaultTest do
 
   @tag verifies: "faults-path"
   property "spelling a path never fails, whatever it holds" do
-    check all(path <- list_of(term(), max_length: 5)) do
+    check all(path <- Terms.path()) do
       assert is_binary(Fault.format_path(path))
     end
   end
@@ -211,12 +212,22 @@ defmodule Macaw.Base.FaultTest do
   end
 
   @tag verifies: "faults-sentence"
-  property "format/2 and sentence/2 word any reason and any fault" do
-    check all(
-            reason <- term(),
-            path <- list_of(one_of([atom(:alphanumeric), integer(0..9), term()]), max_length: 3)
-          ) do
+  test "an improper list is a reason, and an improper path is shown as its term (#5)" do
+    # Found by macaw_format's property: Enum.all?/2 raised walking the list.
+    assert Fault.sentence([{[], false} | false]) == "[{[], false} | false]"
+
+    assert Fault.sentence([{[:a], :required} | :x]) ==
+             "[{[:a], :required} | :x]"
+
+    assert Fault.format({[:a | :b], :required}) == "[:a | :b]: is required"
+    assert Fault.format_path([:a, 1 | :b]) == "[:a, 1 | :b]"
+  end
+
+  @tag verifies: "faults-sentence"
+  property "format/2 and sentence/2 word any reason and any fault, improper lists included" do
+    check all(reason <- Terms.reason(), path <- Terms.path()) do
       assert is_binary(Fault.format({path, reason}))
+      assert is_binary(Fault.format_path(path))
       assert is_binary(Fault.sentence(reason))
       assert is_binary(Fault.sentence([{path, reason}]))
     end
@@ -238,5 +249,13 @@ defmodule Macaw.Base.FaultTest do
              "marks[0].channels: is required",
              "marks[0].x: must be a number"
            ]
+
+    # The same faults as the one sentence an `{:error, faults}` reads as, and with a tail
+    # that makes the list improper, a bare reason, never a raise (#5).
+    assert faults |> Fault.sort() |> Fault.sentence(root: "design") ==
+             "design: needs schema v2, this is v1; frames.main.wdth: is not a key of this node; " <>
+               "marks[0].channels: is required; marks[0].x: must be a number"
+
+    assert Fault.sentence(faults ++ :tail) == inspect(faults ++ :tail)
   end
 end

@@ -63,8 +63,8 @@ defmodule Macaw.Base.Fault do
       iex> Macaw.Base.Fault.format_path([])
       "document"
 
-  A module in a path reads as Elixir writes it, and an element that is no name or index is
-  shown as its term:
+  A module in a path reads as Elixir writes it, and an element that is no name or index, or
+  a path that is no proper list, is shown as its term:
 
       iex> Macaw.Base.Fault.format_path([:readers, String])
       "readers.String"
@@ -76,6 +76,11 @@ defmodule Macaw.Base.Fault do
   def format_path([], opts), do: Keyword.get(opts, :root, "document")
 
   def format_path(path, _opts) do
+    if proper?(path), do: spell(path), else: inspect(path)
+  end
+
+  # A proper path, element by element; an improper one is shown whole as its term (#5).
+  defp spell(path) do
     Enum.reduce(path, "", fn
       i, acc when is_integer(i) -> "#{acc}[#{i}]"
       k, "" -> segment(k)
@@ -120,8 +125,14 @@ defmodule Macaw.Base.Fault do
   defp fault?({path, _reason}) when is_list(path), do: true
   defp fault?(_other), do: false
 
-  defp faults?([_ | _] = list), do: Enum.all?(list, &fault?/1)
+  # A list of faults is proper: an improper list is judged before it is walked, and is a
+  # bare reason (#5).
+  defp faults?([_ | _] = list), do: proper?(list) and Enum.all?(list, &fault?/1)
   defp faults?(_other), do: false
+
+  defp proper?([]), do: true
+  defp proper?([_ | tail]), do: proper?(tail)
+  defp proper?(_tail), do: false
 
   @doc """
   A reason's words: the caller's `words:` in turn, then `general/1`, then the reason shown

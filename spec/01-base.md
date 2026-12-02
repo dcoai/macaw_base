@@ -71,8 +71,8 @@ reading 2 000 fresh strings through fetch/2 and read/2 makes none of them an ato
 - **Every fault is reported, never just the first.** A reader collects them all.
 - **Faults are ordered by path:** `Macaw.Base.Fault.sort/1` sorts by the path in Erlang term order, keeping the reader's order among faults at the same path.
 - **One formatter words every fault,** `Macaw.Base.Fault.format/2`, as `path: words`.
-  - `format_path/2` spells a path as a person reads it: keys joined by `.`, an index as `[i]`, so `[:marks, 0, :channels]` is `marks[0].channels`. The empty path is the root, named by the option `root:` (default `"document"`). A module in a path reads as Elixir writes it (`String`, never `Elixir.String`). A path comes from input and may hold any term: an element that is no key or index (a list, a map, a PID) is shown with `inspect/1`, so spelling a path never fails.
-  - `sentence/2` words an `{:error, reason}`'s term as one sentence: a list of faults each as `path: words`, joined by `"; "`, one fault the same way, or a bare reason as its words. Its root is `"value"` by default.
+  - `format_path/2` spells a path as a person reads it: keys joined by `.`, an index as `[i]`, so `[:marks, 0, :channels]` is `marks[0].channels`. The empty path is the root, named by the option `root:` (default `"document"`). A module in a path reads as Elixir writes it (`String`, never `Elixir.String`). A path comes from input and may hold any term: an element that is no key or index (a list, a map, a PID) is shown with `inspect/1`, and so is a path that is no proper list (`[:a | :b]`), whole, so spelling a path never fails.
+  - `sentence/2` words an `{:error, reason}`'s term as one sentence: a list of faults each as `path: words`, joined by `"; "`, one fault the same way, or a bare reason as its words. Only a proper list is a list of faults: an improper one, even of faults, is a bare reason, judged before it is walked. Its root is `"value"` by default.
 - **The words come from the caller first.** `words:` is a function, or a list of functions tried in order, each answering a reason's words or `nil` for a reason it doesn't word. A reason none of them words gets the general words below (`general/1`), and a reason with none at all is shown with `inspect/1`. So each package words its own reasons, and may word a general one in its own terms (macaw_data's `:unknown_key` reads "is not a key it takes"). `words/2` is that order alone. A formatter never fails on a reason it does not know.
 - **Base words only the general reasons.** A package's own reasons (limits, URLs, colors and tags in macaw_layers; columns and windows in macaw_data) are worded by that package.
 
@@ -97,7 +97,7 @@ sort/1 orders faults by path, keys and indexes mixed, and keeps the given order 
 ```
 
 ```test:faults-path
-format_path/2 spells [:marks, 0, :channels] as marks[0].channels, [:frames, "main", "wdth"] as frames.main.wdth, a module as Elixir writes it, and [] as the root option, "document" by default; an element that is no key or index is shown with inspect/1, never raising
+format_path/2 spells [:marks, 0, :channels] as marks[0].channels, [:frames, "main", "wdth"] as frames.main.wdth, a module as Elixir writes it, and [] as the root option, "document" by default; an element that is no key or index, and a path that is no proper list, is shown with inspect/1, never raising
 ```
 
 ```test:faults-words
@@ -109,7 +109,7 @@ a caller's words come first, a function or a list tried in order: one that words
 ```
 
 ```test:faults-sentence
-sentence/2 joins a list of faults with "; " under the root "value", words one fault and a bare reason, takes root: and words: as format/2 does, and over generated faults and reasons answers a string, never a raise
+sentence/2 joins a list of faults with "; " under the root "value", words one fault and a bare reason, takes root: and words: as format/2 does, words an improper list (even of faults) as a bare reason, and over generated faults and reasons, improper lists among them, answers a string, never a raise
 ```
 
 ## 4. Version lines and migration {#base-versions}
